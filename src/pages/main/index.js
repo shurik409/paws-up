@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { MainScreen, Place, Food, About, Help } from "../../components";
 import { Box, Typography } from "@mui/material";
 import { Swiper, SwiperSlide } from "swiper/react";
-import { Mousewheel } from "swiper";
+import { Mousewheel } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/effect-flip";
 
