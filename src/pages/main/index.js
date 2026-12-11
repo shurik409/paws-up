@@ -5,24 +5,18 @@ import ReconnectingWebSocket from "reconnecting-websocket";
 
 import { Link, useParams } from "react-router-dom";
 
-import "swiper/css";
-import "swiper/css/effect-flip";
 // import Noise from "../../img/noise.png";
 import CountdownTimer from "../../components/timer";
 import { LotsInfo } from "../../lotsInfo";
 
-import {
-  getEncryptedCookie,
-  setEncryptedCookie,
-  getCookie,
-} from "../../utils/cookies";
 
 const getInfoById = (id) => {
   return LotsInfo.find((item) => item.id === +id);
 };
 
 const Main = () => {
-  const [auctionInfo, setAuctionInfo] = useState(null);
+  const [endDate, setEndDate] = useState(null);
+  const [now, setNow] = useState(Date.now);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [money, setMoney] = useState("");
@@ -32,67 +26,35 @@ const Main = () => {
   const [maxValue, setMaxValue] = useState(0);
   const [winner, setWinner] = useState("");
   const [cookieUser, setCookieUser] = useState("");
-  const [lastTime, setLastTime] = useState("");
 
   let { id } = useParams();
 
   const data = getInfoById(id);
 
-  const getAuctionInfo = async () => {
-    const response = await fetch(`/api/auction/open`);
-    const value = await response.json();
-
-    setAuctionInfo(value);
-  };
+  const isAuctionEnd = !endDate || Date.parse(endDate) <= now;
 
   const getMaxValue = async () => {
     const response = await fetch(`/api/maxvalue/${id}`);
-    const value = await response.json();
-    console.log(value);
-    if (value) {
-      setMaxValue(value.max.money);
-      setWinner(value.max.name);
-      setLastTime(value.max.time || `${new Date()}`);
+    if (response.ok) {
+      const { max, endDate } = await response.json();
+      setMaxValue(max.money);
+      setWinner(max.name);
+      setEndDate(endDate);
+    }
+  };
+
+  const getOwnBid = async () => {
+    const response = await fetch(`/api/auction/${id}/user/`);
+    if (response.ok) {
+      const { max } = await response.json();
+      setCookieUser(max);
     }
   };
 
   useEffect(() => {
-    shouldAuctionContinue(auctionInfo?.endDate, lastTime);
-  }, [auctionInfo, lastTime]);
-
-  useEffect(() => {
-    const userName = getEncryptedCookie("Name");
-    const userPhone = getEncryptedCookie("Phone");
-    setName(userName);
-    setPhone(userPhone);
     getMaxValue();
-    getAuctionInfo();
-    const cookieName = getCookie("Name");
-    const cookiePhone = getCookie("Phone");
-    getUserByInfo(cookieName, cookiePhone);
-  }, []);
-
-  const getUserByInfo = async (name, phone) => {
-    const request = new Request(`/api/auction/${id}/user`, {
-      method: "POST",
-      headers: {
-        Accept: "application/*",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name,
-        phone,
-      }),
-    });
-    const response = await fetch(request);
-    if (!response.ok) {
-      const { errors } = await response.json();
-      console.log(errors);
-    } else {
-      let maxCookieValue = await response.json();
-      maxCookieValue.max && setCookieUser(maxCookieValue.max);
-    }
-  };
+    getOwnBid();
+  }, [id]);
 
   useEffect(() => {
     const rws = new ReconnectingWebSocket("wss:/heypawsup.com/ws");
@@ -122,16 +84,9 @@ const Main = () => {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const endDate = new Date(auctionInfo.endDate);
-      const currentDate = new Date();
-
-      const isAuctionEnd = endDate - currentDate < 0;
-      setAuctionInfo({ isAuctionEnd, endDate });
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  });
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const cleanForm = () => {
     // setName("");
@@ -218,38 +173,18 @@ const Main = () => {
         phone,
         money: +money,
         paint: +id,
-        time: `${new Date()}`,
       }),
     });
     const response = await fetch(request);
     if (!response.ok) {
-      const { errors } = await response.json();
-      console.log(errors);
+      const { message } = await response.json();
+      setMoneyError(message || "Ставка не принята");
+      getMaxValue();
+      return;
     }
-    setEncryptedCookie("Name", name);
-    setEncryptedCookie("Phone", phone);
     cleanForm();
     getMaxValue();
-    const cookieName = getCookie("Name");
-    const cookiePhone = getCookie("Phone");
-    getUserByInfo(cookieName, cookiePhone);
-  };
-
-  const shouldAuctionContinue = (auctionEndTime, lotLastTime) => {
-    if ((auctionEndTime, lotLastTime)) {
-      const time1 = new Date(auctionEndTime);
-      const time2 = new Date(lotLastTime);
-      const isAuctionContinue = time1 - time2 <= 60 * 1000;
-      if (isAuctionContinue) {
-        time1.setMinutes(time1.getMinutes() + 1);
-        setAuctionInfo({
-          endDate: time1,
-          isAuctionEnd: false,
-        });
-      }
-      const difference = +time1 - +new Date();
-      return difference > 0;
-    }
+    getOwnBid();
   };
 
   return (
@@ -334,14 +269,12 @@ const Main = () => {
             className="timerHeading"
             marginY="15px"
           >
-            {auctionInfo?.isAuctionEnd
+            {isAuctionEnd
               ? `Аукцион закрыт`
               : `До конца аукциона:`}
           </Typography>
-          {!auctionInfo?.isAuctionEnd &&
-            auctionInfo?.endDate &&
-            shouldAuctionContinue(auctionInfo?.endDate, lastTime) && (
-              <CountdownTimer endTime={auctionInfo?.endDate} />
+          {!isAuctionEnd && endDate && (
+              <CountdownTimer endTime={endDate} />
             )}
         </Box>
         <Box>
@@ -489,7 +422,7 @@ const Main = () => {
               fontWeight={700}
               className="money"
             >
-              {auctionInfo?.isAuctionEnd
+              {isAuctionEnd
                 ? `Финальная ставка: ${maxValue}BYN`
                 : `Текущая ставка: ${maxValue}BYN`}
             </Typography>
@@ -504,7 +437,7 @@ const Main = () => {
                 Ваша последняя ставка: {cookieUser.money}BYN
               </Typography>
             )}
-            {auctionInfo?.isAuctionEnd ? (
+            {isAuctionEnd ? (
               <Typography
                 fontFamily="Manrope"
                 lineHeight="110%"
@@ -517,8 +450,7 @@ const Main = () => {
             ) : (
               <></>
             )}
-            {!auctionInfo?.isAuctionEnd &&
-            shouldAuctionContinue(auctionInfo?.endDate, lastTime) ? (
+            {!isAuctionEnd ? (
               <Box>
                 <Box>
                   <Box>

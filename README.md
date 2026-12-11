@@ -1,3 +1,18 @@
+## Fest server
+
+Use Node.js 20.19 or newer. Install dependencies with `npm ci --legacy-peer-deps`, build with
+`GENERATE_SOURCEMAP=false npm run build`, and start the Express server with `npm start`.
+Serve the site over HTTPS. The default Express port is 3001.
+
+Set `MONGODB_URI` to a new MongoDB credential with access to the auction database.
+Set `PAWS_UP_ADMIN_PASSWORD` to a randomly generated password of at least 24 characters.
+Staff sign in as `admin` when opening auction results, giveaway results, or the karaoke counter.
+If the password is missing, these staff pages and their private APIs are disabled.
+Set `AUCTION_END_TIME` to an ISO 8601 timestamp with a time zone to change the auction closing time.
+
+The site remembers new bids in the browser using a secure receipt cookie. Bids created
+before receipt cookies were introduced remain in staff results.
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).

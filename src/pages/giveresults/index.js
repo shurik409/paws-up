@@ -17,7 +17,7 @@ const GiveawayResults = () => {
 
 
   const getInfo = async () => {
-    const response = await fetch(`/api/giveaway/results`);
+    const response = await fetch(`/giveaway/results/data`);
     const info = await response.json();
 
     setData(info);

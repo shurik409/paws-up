@@ -5,16 +5,14 @@ import { Box, Typography } from "@mui/material";
 import { Link } from "react-router-dom";
 import CountdownTimer from "../../components/timer/index";
 
-import "swiper/css";
-import "swiper/css/effect-flip";
 // import Noise from "../../img/noise.png";
 
 import { LotsInfo } from "../../lotsInfo";
 
 const All = () => {
   const [maxValue, setMaxValue] = useState([]);
-  const [auctionInfo, setAuctionInfo] = useState([]);
-  const [mainInfo, setMainInfo] = useState(null);
+  const [scheduledEnd, setScheduledEnd] = useState(null);
+  const [now, setNow] = useState(Date.now);
   // const [winner, setWinner] = useState('');
 
   const getMaxValue = async (id) => {
@@ -44,58 +42,21 @@ const All = () => {
 
   const getAuctionInfo = async () => {
     const response = await fetch(`/api/auction/open`);
-    const value = await response.json();
-    setMainInfo(value);
-    setAuctionInfo(new Array(LotsInfo.length).fill(value));
+    if (response.ok) {
+      const { endDate } = await response.json();
+      setScheduledEnd(endDate);
+    }
   };
 
   useEffect(() => {
     getAllValue();
     getAuctionInfo();
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if (auctionInfo.length === maxValue.length && maxValue.length > 0) {
-      shouldAuctionContinue();
-    }
-  }, [auctionInfo, maxValue]);
-
-  const shouldAuctionContinue = () => {
-    const newInfo = auctionInfo.map((auctionInfoLot, index) => {
-      const time1 = new Date(auctionInfoLot.endDate);
-      const time2 = new Date(maxValue[index].max.time);
-      const difference = +time1 - +new Date();
-      const isAuctionContinue = time1 - time2 <= 60 * 1000;
-      if (isAuctionContinue) {
-        time1.setMinutes(time1.getMinutes() + 1);
-        return {
-          endDate: time1,
-          isAuctionEnd: false,
-        };
-      } else {
-        return {
-          endDate: auctionInfoLot.endDate,
-          isAuctionEnd: difference > 0 ? auctionInfoLot.isAuctionEnd : true,
-        };
-      }
-    });
-    setAuctionInfo(newInfo);
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const endDate = new Date(mainInfo.endDate);
-      const currentDate = new Date();
-
-      const isAuctionEnd = endDate - currentDate < 0;
-      setMainInfo({ isAuctionEnd, endDate });
-      setAuctionInfo(
-        new Array(LotsInfo.length).fill({ isAuctionEnd, endDate }),
-      );
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [mainInfo]);
+  const isMainAuctionEnd = scheduledEnd && Date.parse(scheduledEnd) <= now;
+  const isLotClosed = (lot) => !lot?.endDate || Date.parse(lot.endDate) <= now;
 
   useEffect(() => {
     const rws = new ReconnectingWebSocket("wss:/heypawsup.com/ws");
@@ -110,7 +71,7 @@ const All = () => {
 
     rws.onmessage = (message) => {
       const parsedData = JSON.parse(message.data);
-      getVallueById(parsedData);
+      if (Number.isSafeInteger(parsedData)) getVallueById(parsedData);
     };
 
     rws.onclose = () => {
@@ -224,9 +185,9 @@ const All = () => {
             className="timerHeading"
             marginY="15px"
           >
-            {mainInfo?.isAuctionEnd ? (
+            {isMainAuctionEnd ? (
               <>
-                {auctionInfo?.filter((info) => !info.isAuctionEnd).length === 0
+                {maxValue.every(isLotClosed)
                   ? `Аукцион закрыт`
                   : `Аукцион закрыт, но не для всех картин`}
               </>
@@ -234,8 +195,8 @@ const All = () => {
               `До конца аукциона:`
             )}
           </Typography>
-          {!mainInfo?.isAuctionEnd && mainInfo?.endDate && (
-            <CountdownTimer endTime={mainInfo?.endDate} />
+          {!isMainAuctionEnd && scheduledEnd && (
+            <CountdownTimer endTime={scheduledEnd} />
           )}
         </Box>
         <Box
@@ -393,7 +354,7 @@ const All = () => {
                     }}
                     // onClick={handleSubmit}
                   >
-                    {auctionInfo[index]?.isAuctionEnd
+                    {isLotClosed(maxValue[index])
                       ? "Узнать победителя"
                       : "Сделать ставку"}
                   </Box>
