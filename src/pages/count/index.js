@@ -5,15 +5,16 @@ import { Box, Typography, Button } from "@mui/material";
 const Count = () => {
   const [count, setCount] = useState(0);
 
-  const handlePlus = () => {
-    fetch("/api/count/plus");
-    setCount((prev) => prev + 1);
+  const changeCount = async (direction) => {
+    const response = await fetch(`/count/${direction}`, {
+      method: "POST",
+      headers: { "X-Paws-Up-Action": "counter" },
+    });
+    if (response.ok) setCount(await response.json());
   };
 
-  const handleMinus = () => {
-    fetch("/api/count/minus");
-    setCount((prev) => prev - 1);
-  };
+  const handlePlus = () => changeCount("plus");
+  const handleMinus = () => changeCount("minus");
 
   useEffect(() => {
     getCount();

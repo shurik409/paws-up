@@ -20,7 +20,7 @@ const Admin = () => {
   let { id } = useParams();
 
   const getInfo = async () => {
-    const response = await fetch(`/api/info/${id}`);
+    const response = await fetch(`/auction/results/${id}/data`);
     const info = await response.json();
 
     setData(info);

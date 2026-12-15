@@ -1,5 +1,6 @@
 const { MongoClient, ServerApiVersion } = require('mongodb');
-const uri = "mongodb+srv://shurik409:LHdZjovB3U75X3p9@pawsupcluster.omeirb9.mongodb.net/?appName=PawsUpCluster";
+const uri = process.env.MONGODB_URI;
+if (!uri) throw new Error('MONGODB_URI is required');
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
   serverApi: {
@@ -20,4 +21,7 @@ async function run() {
     await client.close();
   }
 }
-run().catch(console.dir);
+run().catch(() => {
+  console.error("MongoDB ping failed");
+  process.exitCode = 1;
+});

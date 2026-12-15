@@ -1,181 +1,60 @@
+function collection(req, name) {
+  return req.app.locals.db.db("PawsUpAuction").collection(name);
+}
+
 async function addUser(req, user) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let paint = await client
-      .db("PawsUpAuction")
-      .collection("Auction")
-      .findOne({ paint: user.paint });
-    paint.users.push(user);
-    await client
-      .db("PawsUpAuction")
-      .collection("Auction")
-      .replaceOne({ paint: user.paint }, paint);
-  } catch (err) {
-    console.log(err);
-  }
+  const result = await collection(req, "Auction").updateOne(
+    {
+      paint: user.paint,
+      users: { $not: { $elemMatch: { money: { $gt: user.money - 5 } } } },
+    },
+    { $push: { users: user } },
+  );
+  return result.modifiedCount === 1;
 }
 
-async function getUsers(req, paintNumber) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let paint = await client
-      .db("PawsUpAuction")
-      .collection("Auction")
-      .findOne({ paint: +paintNumber });
-    return paint.users;
-  } catch (err) {
-    console.log(err);
-  }
-}
-
-async function getAll(req) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let data = await client
-      .db("PawsUpAuction")
-      .collection("Auction")
-      .find({})
-      .toArray();
-    return data;
-  } catch (err) {
-    console.log(err);
-  }
+async function getUsers(req, paint) {
+  if (!Number.isSafeInteger(paint) || paint < 1) return [];
+  const lot = await collection(req, "Auction").findOne({ paint });
+  return lot?.users || [];
 }
 
 async function getCount(req) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let counter = await client
-      .db("PawsUpAuction")
-      .collection("Counter")
-      .findOne({ party: "karaoke" });
-    return counter.count;
-  } catch (err) {
-    console.log(err);
-  }
+  const counter = await collection(req, "Counter").findOne({ party: "karaoke" });
+  return counter?.count ?? 0;
 }
 
-async function plusCount(req) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let counter = await client
-      .db("PawsUpAuction")
-      .collection("Counter")
-      .findOne({ party: "karaoke" });
-    counter.count = counter.count + 1;
-    await client
-      .db("PawsUpAuction")
-      .collection("Counter")
-      .replaceOne({ party: "karaoke" }, counter);
-  } catch (err) {
-    console.log(err);
-  }
+async function changeCount(req, delta) {
+  const counter = await collection(req, "Counter").findOneAndUpdate(
+    { party: "karaoke" },
+    { $inc: { count: delta } },
+    { returnDocument: "after" },
+  );
+  if (!counter) throw new Error("Missing karaoke counter");
+  return counter.count;
 }
 
-async function minusCount(req) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let counter = await client
-      .db("PawsUpAuction")
-      .collection("Counter")
-      .findOne({ party: "karaoke" });
-    counter.count = counter.count - 1;
-    await client
-      .db("PawsUpAuction")
-      .collection("Counter")
-      .replaceOne({ party: "karaoke" }, counter);
-  } catch (err) {
-    console.log(err);
+async function addGiveawayUser(req, { phone, name }) {
+  const users = collection(req, "giveaway");
+  const existing = await users.findOne({ $or: [{ phone }, { name }] });
+  if (existing) {
+    return { error: "Пользователь с таким телефоном или ником уже существует" };
   }
-}
 
-async function addGiveawayUser(req, user) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const { phone, name } = user;
-    const client = req.app.locals.db;
-
-    const existing = await client
-      .db("PawsUpAuction")
-      .collection("giveaway")
-      .findOne({
-        $or: [{ phone }, { name }],
-      });
-
-    if (existing) {
-      return {
-        error: "Пользователь с таким телефоном или ником уже существует",
-      };
-    }
-
-    const number = await getNextUserNumber(req);
-    if (!number) {
-      return {
-        error: "Something wrong",
-      };
-    }
-    const userInfo = {
-      phone,
-      name,
-      number,
-    };
-    await client.db("PawsUpAuction").collection("giveaway").insertOne(userInfo);
-
-    return { number };
-  } catch (err) {
-    console.log(err);
-  }
-}
-
-async function getNextUserNumber(req) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let result = await client
-      .db("PawsUpAuction")
-      .collection("counters")
-      .findOneAndUpdate(
-        { _id: "user_seq" },
-        { $inc: { seq: 1 } },
-        {
-          upsert: true,
-          returnDocument: "after", // важно!
-        }
-      );
-    return result.seq;
-  } catch (err) {
-    console.log(err);
-  }
+  const counter = await collection(req, "counters").findOneAndUpdate(
+    { _id: "user_seq" },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after" },
+  );
+  await users.insertOne({ phone, name, number: counter.seq });
+  return { number: counter.seq };
 }
 
 async function getGiveawayUsers(req) {
-  try {
-    // Connect the client to the server	(optional starting in v4.7)
-    const client = req.app.locals.db;
-    let users = await client
-      .db("PawsUpAuction")
-      .collection("giveaway")
-      .find()
-      .toArray();
-    return users;
-  } catch (err) {
-    console.log(err);
-  }
+  return collection(req, "giveaway").find(
+    {},
+    { projection: { _id: 0, name: 1, phone: 1, number: 1 } },
+  ).toArray();
 }
 
-module.exports = {
-  addUser,
-  getUsers,
-  getAll,
-  getCount,
-  plusCount,
-  minusCount,
-  addGiveawayUser,
-  getGiveawayUsers,
-};
+module.exports = { addUser, getUsers, getCount, changeCount, addGiveawayUser, getGiveawayUsers };

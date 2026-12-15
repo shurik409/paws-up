@@ -5,8 +5,6 @@ import Print from "../../img/print.jpeg";
 
 import { Link } from "react-router-dom";
 
-import "swiper/css";
-import "swiper/css/effect-flip";
 // import Noise from "../../img/noise.png";
 
 const Giveaway = () => {
